@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Private Group Chat</title>
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; display: flex; justify-content: center; padding: 20px; background: #f0f2f5; }
+        #chat-box { width: 400px; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        
+        /* Online Users Style */
+        #online-users { font-size: 0.85em; color: #2e7d32; margin-bottom: 10px; padding: 8px; background: #e8f5e9; border-radius: 4px; border-left: 4px solid #4caf50; }
+        
+        #messages { height: 350px; overflow-y: auto; border: 1px solid #ddd; margin-bottom: 15px; padding: 10px; display: flex; flex-direction: column; background: #fafafa; border-radius: 4px; }
+        
+        .msg { margin-bottom: 10px; line-height: 1.4; border-bottom: 1px solid #eee; padding-bottom: 5px; }
+        .time { font-size: 0.75em; color: #999; margin-right: 8px; }
+        
+        .input-group { display: flex; gap: 8px; }
+        input[type="text"], input[type="password"] { padding: 10px; border: 1px solid #ccc; border-radius: 4px; width: 100%; box-sizing: border-box; }
+        
+        button { padding: 10px 20px; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; }
+        button:hover { background: #0056b3; }
+        
+        #login-form h3 { margin-top: 0; color: #333; }
+        .hint { font-size: 0.75em; color: #777; margin-top: 10px; }
+        /* Styling message bubbles */
+.msg {
+    margin-bottom: 12px;
+    padding: 10px;
+    border-radius: 10px;
+    background: #f1f1f1;
+    max-width: 85%;
+    align-self: flex-start;
+}
+
+/* If the user is the sender (requires a tiny JS change) */
+.my-msg {
+    background: #007bff;
+    color: white;
+    align-self: flex-end;
+}
+
+.time {
+    display: block;
+    font-size: 0.65em;
+    margin-top: 4px;
+    opacity: 0.7;
+}
+    </style>
+</head>
+<body>
+    <div id="chat-box">
+        <!-- Login Section -->
+        <div id="login-form">
+            <h3>Hostel Private Chat</h3>
+            <input type="text" id="userIn" placeholder="Your Name"><br><br>
+            <input type="password" id="passIn" placeholder="Access Password"><br><br>
+            <button onclick="login()" style="width: 100%;">Enter Room</button>
+        </div>
+
+        <!-- Chat Section (Hidden until login) -->
+        <div id="chat-area" style="display:none;">
+            <div id="online-users">Online: Loading residents...</div>
+            
+            <div id="messages"></div>
+            
+            <div class="input-group">
+                <input type="text" id="msgIn" placeholder="Type a message...">
+                <button onclick="send()">Send</button>
+            </div>
+            <!--<p class="hint">Admin: Type <strong>/clear</strong> to wipe history for all.</p>-->
+        </div>
+    </div>
+
+    <script>
+        // Connect to your local backend
+        const socket = io("http://localhost:3001");
+
+        function login() {
+            const username = document.getElementById('userIn').value;
+            const password = document.getElementById('passIn').value;
+            if(!username || !password) return alert("Please fill in all fields");
+            
+            socket.emit('join_room', { username, password });
+        }
+
+        // Logic when server accepts password
+        socket.on('login_success', () => {
+            document.getElementById('login-form').style.display = 'none';
+            document.getElementById('chat-area').style.display = 'block';
+        });
+
+        socket.on('login_error', (err) => alert(err));
+
+        // Update the Green Online Bar
+        socket.on('update_user_list', (users) => {
+            document.getElementById('online-users').innerHTML = `<strong>Online:</strong> ${users.join(", ")}`;
+        });
+
+        // Wipe screen when /clear is used
+        socket.on('clear_chat', () => {
+            document.getElementById('messages').innerHTML = "";
+        });
+
+        function send() {
+            const msgInput = document.getElementById('msgIn');
+            const text = msgInput.value;
+            if(text) {
+                socket.emit('send_msg', text);
+                msgInput.value = '';
+            }
+        }
+
+        // Keyboard Shortcut: Press Enter to send
+        document.getElementById('msgIn').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') send();
+        });
+
+        // Displaying incoming messages
+        socket.on('receive_msg', (data) => {
+            const messageDiv = document.getElementById('messages');
+            messageDiv.innerHTML += `
+                <div class="msg">
+                    <span class="time">${data.time}</span>
+                    <strong>${data.user}:</strong> ${data.text}
+                </div>`;
+            
+            // Auto-scroll to latest message
+            messageDiv.scrollTop = messageDiv.scrollHeight;
+        });
+    </script>
+</body>
+</html>
